@@ -1,0 +1,882 @@
+<!DOCTYPE html>
+<html lang="zh-Hant" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>業餘無線電呼號 3D 名牌產生器 (STL)</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & Noto Sans TC -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <!-- Three.js r128 & OrbitControls -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
+  <style>
+    body {
+      font-family: 'Inter', 'Noto Sans TC', sans-serif;
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      background-color: #090d16;
+      color: #f1f5f9;
+    }
+
+    /* 細緻捲軸樣式 */
+    .custom-scroll::-webkit-scrollbar {
+      width: 6px;
+    }
+    .custom-scroll::-webkit-scrollbar-track {
+      background: rgba(15, 23, 42, 0.4);
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: rgba(71, 85, 105, 0.7);
+      border-radius: 9999px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb:hover {
+      background: rgba(100, 116, 139, 0.9);
+    }
+
+    /* 自訂滑桿樣式 */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 5px;
+      border-radius: 9999px;
+      background: #1e293b;
+      outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 15px;
+      height: 15px;
+      border-radius: 50%;
+      background: #38bdf8;
+      border: 2px solid #0f172a;
+      cursor: pointer;
+      box-shadow: 0 0 8px rgba(56, 189, 248, 0.5);
+      transition: transform 0.12s ease;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.18);
+    }
+
+    /* 隱藏 number input 預設上下箭頭 */
+    input[type="number"]::-webkit-outer-spin-button,
+    input[type="number"]::-webkit-inner-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+    input[type="number"] {
+      -moz-appearance: textfield;
+    }
+
+    /* 顏色選擇器圓角化 */
+    input[type="color"] {
+      -webkit-appearance: none;
+      appearance: none;
+      border: none;
+      padding: 0;
+      background: transparent;
+      cursor: pointer;
+    }
+    input[type="color"]::-webkit-color-swatch-wrapper {
+      padding: 0;
+    }
+    input[type="color"]::-webkit-color-swatch {
+      border: 1px solid rgba(148, 163, 184, 0.4);
+      border-radius: 6px;
+    }
+
+    #viewport canvas {
+      display: block;
+      width: 100% !important;
+      height: 100% !important;
+      outline: none;
+    }
+  </style>
+</head>
+<body class="h-screen w-screen flex flex-col lg:flex-row bg-slate-950 text-slate-100 select-none">
+
+  <!-- 左側工程控制面板 -->
+  <aside class="w-full lg:w-[375px] xl:w-[400px] h-[50vh] lg:h-full bg-slate-900/95 border-b lg:border-b-0 lg:border-r border-slate-800 flex flex-col z-10 shadow-2xl">
+    <!-- 標題列 -->
+    <div class="px-5 py-3.5 border-b border-slate-800 flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-sky-500 to-blue-600 flex items-center justify-center shadow-lg shadow-sky-500/20">
+          <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M21 7.5l-9-5.25L3 7.5m18 0l-9 5.25m9-5.25v9l-9 5.25M3 7.5l9 5.25M3 7.5v9l9 5.25m0-9v9" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-sm sm:text-base font-bold tracking-tight text-white">呼號 3D 名牌產生器</h1>
+          <p class="text-[11px] text-slate-400">以 cm 設計 · 匯出自動換算 mm (Binary STL)</p>
+        </div>
+      </div>
+      <span class="px-2 py-0.5 text-[10px] font-semibold rounded-md bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+        穩定版
+      </span>
+    </div>
+
+    <!-- 控制項目捲動區 -->
+    <div class="flex-1 overflow-y-auto custom-scroll px-5 py-4 space-y-4">
+      <!-- 呼號輸入 (預設完全空白) -->
+      <div class="space-y-1.5">
+        <div class="flex items-center justify-between">
+          <label for="callsignInput" class="text-xs font-semibold text-slate-300 tracking-wide">呼號文字</label>
+          <span class="text-[11px] text-slate-500">支援 A–Z、0–9、-、/</span>
+        </div>
+        <input
+          id="callsignInput"
+          type="text"
+          value=""
+          maxlength="20"
+          placeholder="輸入呼號"
+          class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20 outline-none text-lg font-mono font-bold tracking-widest text-white uppercase transition placeholder:text-slate-600 placeholder:font-sans placeholder:tracking-normal placeholder:text-sm"
+        />
+      </div>
+
+      <!-- 尺寸設定 (cm) - 雙向連動滑桿 + 數字輸入框 -->
+      <div class="space-y-3 pt-2 border-t border-slate-800/80">
+        <div class="flex items-center justify-between">
+          <h2 class="text-xs font-semibold text-slate-400 uppercase tracking-wider">名牌底座尺寸 (cm)</h2>
+          <span class="text-[10px] text-slate-500">可自行輸入精確數值</span>
+        </div>
+
+        <!-- 名牌長度 -->
+        <div class="space-y-1">
+          <div class="flex items-center justify-between text-xs">
+            <label for="numWidth" class="text-slate-300">名牌長度</label>
+            <div class="flex items-center gap-1.5">
+              <input id="numWidth" type="number" min="0.5" max="100" step="0.1" value="10.0" class="w-16 px-2 py-0.5 rounded-lg bg-slate-950 border border-slate-700 focus:border-sky-500 outline-none text-right font-mono text-xs font-semibold text-sky-400" />
+              <span class="text-[11px] text-slate-500 w-5">cm</span>
+            </div>
+          </div>
+          <input id="baseWidth" type="range" min="1.5" max="25.0" step="0.1" value="10.0" class="w-full" />
+        </div>
+
+        <!-- 名牌寬度 -->
+        <div class="space-y-1">
+          <div class="flex items-center justify-between text-xs">
+            <label for="numHeight" class="text-slate-300">名牌寬度</label>
+            <div class="flex items-center gap-1.5">
+              <input id="numHeight" type="number" min="0.3" max="50" step="0.1" value="3.0" class="w-16 px-2 py-0.5 rounded-lg bg-slate-950 border border-slate-700 focus:border-sky-500 outline-none text-right font-mono text-xs font-semibold text-sky-400" />
+              <span class="text-[11px] text-slate-500 w-5">cm</span>
+            </div>
+          </div>
+          <input id="baseHeight" type="range" min="0.6" max="10.0" step="0.1" value="3.0" class="w-full" />
+        </div>
+
+        <!-- 底板厚度 -->
+        <div class="space-y-1">
+          <div class="flex items-center justify-between text-xs">
+            <label for="numBaseThick" class="text-slate-300">底板厚度</label>
+            <div class="flex items-center gap-1.5">
+              <input id="numBaseThick" type="number" min="0.05" max="10" step="0.05" value="0.3" class="w-16 px-2 py-0.5 rounded-lg bg-slate-950 border border-slate-700 focus:border-sky-500 outline-none text-right font-mono text-xs font-semibold text-sky-400" />
+              <span class="text-[11px] text-slate-500 w-5">cm</span>
+            </div>
+          </div>
+          <input id="baseThick" type="range" min="0.1" max="1.5" step="0.05" value="0.3" class="w-full" />
+        </div>
+
+        <!-- 圓角半徑 -->
+        <div class="space-y-1">
+          <div class="flex items-center justify-between text-xs">
+            <label for="numRadius" class="text-slate-300">圓角半徑</label>
+            <div class="flex items-center gap-1.5">
+              <input id="numRadius" type="number" min="0" max="10" step="0.05" value="0.4" class="w-16 px-2 py-0.5 rounded-lg bg-slate-950 border border-slate-700 focus:border-sky-500 outline-none text-right font-mono text-xs font-semibold text-sky-400" />
+              <span class="text-[11px] text-slate-500 w-5">cm</span>
+            </div>
+          </div>
+          <input id="cornerRadius" type="range" min="0.0" max="2.0" step="0.05" value="0.4" class="w-full" />
+        </div>
+      </div>
+
+      <!-- 文字排版設定 -->
+      <div class="space-y-3 pt-2 border-t border-slate-800/80">
+        <h2 class="text-xs font-semibold text-slate-400 uppercase tracking-wider">文字排版與凸起 (cm)</h2>
+
+        <!-- 文字大小 / 高度 -->
+        <div class="space-y-1">
+          <div class="flex items-center justify-between text-xs">
+            <label for="numTextSize" class="text-slate-300">文字大小 / 高度</label>
+            <div class="flex items-center gap-1.5">
+              <input id="numTextSize" type="number" min="0.1" max="20" step="0.1" value="1.6" class="w-16 px-2 py-0.5 rounded-lg bg-slate-950 border border-slate-700 focus:border-sky-500 outline-none text-right font-mono text-xs font-semibold text-sky-400" />
+              <span class="text-[11px] text-slate-500 w-5">cm</span>
+            </div>
+          </div>
+          <input id="textSize" type="range" min="0.3" max="5.0" step="0.1" value="1.6" class="w-full" />
+        </div>
+
+        <!-- 文字凸起厚度 -->
+        <div class="space-y-1">
+          <div class="flex items-center justify-between text-xs">
+            <label for="numTextHeight" class="text-slate-300">文字凸起厚度</label>
+            <div class="flex items-center gap-1.5">
+              <input id="numTextHeight" type="number" min="0.02" max="10" step="0.05" value="0.2" class="w-16 px-2 py-0.5 rounded-lg bg-slate-950 border border-slate-700 focus:border-sky-500 outline-none text-right font-mono text-xs font-semibold text-sky-400" />
+              <span class="text-[11px] text-slate-500 w-5">cm</span>
+            </div>
+          </div>
+          <input id="textHeight" type="range" min="0.05" max="1.0" step="0.05" value="0.2" class="w-full" />
+        </div>
+
+        <!-- 字元間距 -->
+        <div class="space-y-1">
+          <div class="flex items-center justify-between text-xs">
+            <label for="numCharSpacing" class="text-slate-300">字元間距</label>
+            <div class="flex items-center gap-1.5">
+              <input id="numCharSpacing" type="number" min="0" max="5" step="0.02" value="0.15" class="w-16 px-2 py-0.5 rounded-lg bg-slate-950 border border-slate-700 focus:border-sky-500 outline-none text-right font-mono text-xs font-semibold text-sky-400" />
+              <span class="text-[11px] text-slate-500 w-5">cm</span>
+            </div>
+          </div>
+          <input id="charSpacing" type="range" min="0.0" max="1.0" step="0.02" value="0.15" class="w-full" />
+        </div>
+      </div>
+
+      <!-- 額外選項與顏色預覽 -->
+      <div class="space-y-3 pt-2 border-t border-slate-800/80">
+        <h2 class="text-xs font-semibold text-slate-400 uppercase tracking-wider">外框、掛孔與顏色預覽</h2>
+
+        <div class="grid grid-cols-2 gap-2.5">
+          <label class="flex items-center gap-2 p-2.5 rounded-xl bg-slate-950/70 border border-slate-800 hover:border-slate-700 cursor-pointer transition">
+            <input id="enableBorder" type="checkbox" checked class="w-4 h-4 rounded accent-sky-500 cursor-pointer" />
+            <span class="text-xs font-medium text-slate-200">顯示立體外框</span>
+          </label>
+          <label class="flex items-center gap-2 p-2.5 rounded-xl bg-slate-950/70 border border-slate-800 hover:border-slate-700 cursor-pointer transition">
+            <input id="enableHole" type="checkbox" class="w-4 h-4 rounded accent-sky-500 cursor-pointer" />
+            <span class="text-xs font-medium text-slate-200">左側加上掛孔</span>
+          </label>
+        </div>
+
+        <!-- 掛孔直徑 (勾選掛孔後顯示) -->
+        <div id="holeDiameterRow" class="hidden space-y-1 p-3 rounded-xl bg-slate-950/60 border border-slate-800/90">
+          <div class="flex items-center justify-between text-xs">
+            <label for="numHoleDiameter" class="text-slate-300">掛孔直徑</label>
+            <div class="flex items-center gap-1.5">
+              <input id="numHoleDiameter" type="number" min="0.05" max="5" step="0.05" value="0.4" class="w-16 px-2 py-0.5 rounded-lg bg-slate-900 border border-slate-700 focus:border-sky-500 outline-none text-right font-mono text-xs font-semibold text-sky-400" />
+              <span class="text-[11px] text-slate-500 w-5">cm</span>
+            </div>
+          </div>
+          <input id="holeDiameter" type="range" min="0.15" max="1.5" step="0.05" value="0.4" class="w-full" />
+        </div>
+
+        <!-- 顏色切換 (僅預覽用) -->
+        <div class="grid grid-cols-2 gap-2.5">
+          <div class="flex items-center justify-between p-2.5 rounded-xl bg-slate-950/70 border border-slate-800">
+            <span class="text-xs text-slate-300">底座顏色</span>
+            <input id="baseColor" type="color" value="#1e293b" class="w-7 h-5" />
+          </div>
+          <div class="flex items-center justify-between p-2.5 rounded-xl bg-slate-950/70 border border-slate-800">
+            <span class="text-xs text-slate-300">文字 / 外框</span>
+            <input id="accentColor" type="color" value="#38bdf8" class="w-7 h-5" />
+          </div>
+        </div>
+      </div>
+
+      <!-- 提示說明 -->
+      <div class="p-3 rounded-xl bg-slate-800/40 border border-slate-700/50 text-[11px] text-slate-400 leading-relaxed">
+        💡 內建純 JS Binary STL 匯出器，下載時自動將座標乘以 <span class="text-sky-300 font-semibold">10</span>（1 cm = 10 mm），可直接匯入 Bambu Studio、PrusaSlicer 或 Cura 切片列印。
+      </div>
+    </div>
+
+    <!-- 底部下載按鈕 -->
+    <div class="p-4 border-t border-slate-800 bg-slate-900">
+      <button
+        id="downloadBtn"
+        class="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-400 hover:to-blue-500 active:scale-[0.99] text-white font-semibold text-sm shadow-lg shadow-sky-500/25 flex items-center justify-center gap-2 transition cursor-pointer"
+      >
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" />
+        </svg>
+        下載 STL 檔案
+      </button>
+    </div>
+  </aside>
+
+  <!-- 右側 3D 預覽畫布 -->
+  <main class="relative flex-1 h-[50vh] lg:h-full bg-slate-950 overflow-hidden">
+    <div id="viewport" class="w-full h-full"></div>
+
+    <!-- 頂部操作提示與尺寸資訊列 -->
+    <div class="pointer-events-none absolute top-3.5 right-3.5 left-3.5 flex flex-wrap items-center justify-between gap-2">
+      <div class="px-3 py-1.5 rounded-full bg-slate-900/80 backdrop-blur-md border border-slate-700/70 text-[11px] text-slate-300 shadow-lg flex items-center gap-2">
+        <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+        <span>左鍵旋轉 · 滾輪縮放 · 右鍵平移</span>
+      </div>
+      <div id="dimBadge" class="px-3.5 py-1.5 rounded-full bg-slate-900/85 backdrop-blur-md border border-sky-500/35 text-xs font-mono font-medium text-sky-300 shadow-lg">
+        100.0 × 30.0 × 4.5 mm
+      </div>
+    </div>
+
+    <!-- 右下角重設視角按鈕 -->
+    <button
+      id="resetViewBtn"
+      title="重設視角"
+      class="absolute bottom-4 right-4 px-3.5 py-2 rounded-xl bg-slate-900/85 hover:bg-slate-800 backdrop-blur-md border border-slate-700/80 text-xs font-medium text-slate-200 shadow-lg flex items-center gap-1.5 transition cursor-pointer"
+    >
+      <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99" />
+      </svg>
+      重設視角
+    </button>
+
+    <!-- 浮動通知 (取代 alert) -->
+    <div
+      id="toast"
+      class="pointer-events-none opacity-0 translate-y-2 transition-all duration-300 absolute bottom-16 left-1/2 -translate-x-1/2 px-4 py-2 rounded-xl bg-slate-800/95 border border-slate-600/80 text-xs font-medium text-white shadow-2xl z-50"
+    ></div>
+  </main>
+
+  <script>
+    // =========================================================================
+    // 1. 應用程式狀態
+    // =========================================================================
+    const state = {
+      callsign: '',
+      baseWidth: 10.0,     // cm
+      baseHeight: 3.0,     // cm
+      baseThick: 0.3,      // cm
+      cornerRadius: 0.4,   // cm
+      textSize: 1.6,       // cm
+      textHeight: 0.2,     // cm (凸起厚度)
+      charSpacing: 0.15,   // cm
+      enableBorder: true,
+      enableHole: false,
+      holeDiameter: 0.4,   // cm
+      baseColor: '#1e293b',
+      accentColor: '#38bdf8'
+    };
+
+    // =========================================================================
+    // 2. 內建 3D 向量筆畫字型 (A–Z、0–9、-、/)，完全不依賴外部字型檔
+    // =========================================================================
+    const GLYPH_WIDTH = 4;
+    const GLYPH_HEIGHT = 6;
+
+    const FONT_STROKES = {
+      'A': [[0,0,0,4],[0,4,2,6],[2,6,4,4],[4,4,4,0],[0,2.4,4,2.4]],
+      'B': [[0,0,0,6],[0,6,3,6],[3,6,4,5],[4,5,4,4],[4,4,3,3],[0,3,3.2,3],[3,3,4,2],[4,2,4,1],[4,1,3,0],[3,0,0,0]],
+      'C': [[4,5,3,6],[3,6,1,6],[1,6,0,5],[0,5,0,1],[0,1,1,0],[1,0,3,0],[3,0,4,1]],
+      'D': [[0,0,0,6],[0,6,2.5,6],[2.5,6,4,4.5],[4,4.5,4,1.5],[4,1.5,2.5,0],[2.5,0,0,0]],
+      'E': [[4,6,0,6],[0,6,0,0],[0,0,4,0],[0,3,3.2,3]],
+      'F': [[4,6,0,6],[0,6,0,0],[0,3,3.2,3]],
+      'G': [[4,5,3,6],[3,6,1,6],[1,6,0,5],[0,5,0,1],[0,1,1,0],[1,0,3,0],[3,0,4,1],[4,1,4,3],[4,3,2,3]],
+      'H': [[0,0,0,6],[4,0,4,6],[0,3,4,3]],
+      'I': [[0.8,6,3.2,6],[2,6,2,0],[0.8,0,3.2,0]],
+      'J': [[1,6,4,6],[3,6,3,1],[3,1,2,0],[2,0,1,0],[1,0,0,1]],
+      'K': [[0,0,0,6],[4,6,0,2.8],[1.4,3.8,4,0]],
+      'L': [[0,6,0,0],[0,0,4,0]],
+      'M': [[0,0,0,6],[0,6,2,2.5],[2,2.5,4,6],[4,6,4,0]],
+      'N': [[0,0,0,6],[0,6,4,0],[4,0,4,6]],
+      'O': [[1,6,3,6],[3,6,4,5],[4,5,4,1],[4,1,3,0],[3,0,1,0],[1,0,0,1],[0,1,0,5],[0,5,1,6]],
+      'P': [[0,0,0,6],[0,6,3,6],[3,6,4,5],[4,5,4,4],[4,4,3,3],[3,3,0,3]],
+      'Q': [[1,6,3,6],[3,6,4,5],[4,5,4,1],[4,1,3,0],[3,0,1,0],[1,0,0,1],[0,1,0,5],[0,5,1,6],[2.3,1.8,4.2,0]],
+      'R': [[0,0,0,6],[0,6,3,6],[3,6,4,5],[4,5,4,4],[4,4,3,3],[3,3,0,3],[2.2,3,4,0]],
+      'S': [[4,5,3,6],[3,6,1,6],[1,6,0,5],[0,5,0,4],[0,4,1,3],[1,3,3,3],[3,3,4,2],[4,2,4,1],[4,1,3,0],[3,0,1,0],[1,0,0,1]],
+      'T': [[0,6,4,6],[2,6,2,0]],
+      'U': [[0,6,0,1],[0,1,1,0],[1,0,3,0],[3,0,4,1],[4,1,4,6]],
+      'V': [[0,6,2,0],[2,0,4,6]],
+      'W': [[0,6,0.8,0],[0.8,0,2,3.2],[2,3.2,3.2,0],[3.2,0,4,6]],
+      'X': [[0,6,4,0],[4,6,0,0]],
+      'Y': [[0,6,2,3],[4,6,2,3],[2,3,2,0]],
+      'Z': [[0,6,4,6],[4,6,0,0],[0,0,4,0]],
+      '0': [[1,6,3,6],[3,6,4,5],[4,5,4,1],[4,1,3,0],[3,0,1,0],[1,0,0,1],[0,1,0,5],[0,5,1,6],[0.6,1.1,3.4,4.9]],
+      '1': [[1,4.8,2.2,6],[2.2,6,2.2,0],[0.8,0,3.4,0]],
+      '2': [[0,5,1,6],[1,6,3,6],[3,6,4,5],[4,5,4,3.8],[4,3.8,0,0],[0,0,4,0]],
+      '3': [[0,5,1,6],[1,6,3,6],[3,6,4,5],[4,5,4,4],[4,4,3,3],[1.5,3,3,3],[3,3,4,2],[4,2,4,1],[4,1,3,0],[3,0,1,0],[1,0,0,1]],
+      '4': [[3.2,0,3.2,6],[3.2,6,0,2],[0,2,4,2]],
+      '5': [[4,6,0,6],[0,6,0,3.2],[0,3.2,3,3.2],[3,3.2,4,2.2],[4,2.2,4,1],[4,1,3,0],[3,0,1,0],[1,0,0,1]],
+      '6': [[3.8,5.2,3,6],[3,6,1,6],[1,6,0,5],[0,5,0,1],[0,1,1,0],[1,0,3,0],[3,0,4,1],[4,1,4,2.2],[4,2.2,3,3.2],[3,3.2,0,3.2]],
+      '7': [[0,6,4,6],[4,6,1.4,0]],
+      '8': [[1,6,3,6],[3,6,4,5],[4,5,4,4],[4,4,3,3],[3,3,1,3],[1,3,0,4],[0,4,0,5],[0,5,1,6],[0,2,0,1],[0,1,1,0],[1,0,3,0],[3,0,4,1],[4,1,4,2],[4,2,3,3],[1,3,0,2]],
+      '9': [[4,2.8,1,2.8],[1,2.8,0,3.8],[0,3.8,0,5],[0,5,1,6],[1,6,3,6],[3,6,4,5],[4,5,4,1],[4,1,3,0],[3,0,1,0],[1,0,0.2,0.8]],
+      '-': [[0.6,3,3.4,3]],
+      '/': [[0.5,0,3.5,6]]
+    };
+
+    /**
+     * 將單一線段 (x1, y1) -> (x2, y2) 建立為 3D 矩形條 (BoxGeometry)
+     * 並加上些微圓頭延伸，讓轉角更紮實飽滿、適合 3D 列印
+     */
+    function buildStrokeMesh(x1, y1, x2, y2, thickness, depth, material) {
+      const dx = x2 - x1;
+      const dy = y2 - y1;
+      const length = Math.hypot(dx, dy);
+      const angle = Math.atan2(dy, dx);
+
+      const geo = new THREE.BoxGeometry(length + thickness * 0.65, thickness, depth);
+      const mesh = new THREE.Mesh(geo, material);
+      mesh.position.set(
+        (x1 + x2) / 2,
+        (y1 + y2) / 2,
+        depth / 2
+      );
+      mesh.rotation.z = angle;
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      return mesh;
+    }
+
+    /**
+     * 建立整串 3D 立體呼號文字群組
+     */
+    function buildTextGroup(rawText, textSizeCm, charSpacingCm, extrudeDepth, material) {
+      const group = new THREE.Group();
+      const text = (rawText || '').toUpperCase();
+      if (!text.trim()) {
+        return group;
+      }
+
+      const unitScale = Math.max(0.05, textSizeCm) / GLYPH_HEIGHT;
+      const strokeThickness = 0.88;
+      const logicalSpacing = Math.max(0, charSpacingCm) / unitScale;
+      const spaceWidth = 2.6;
+
+      let cursorX = 0;
+      const innerGroup = new THREE.Group();
+
+      for (let i = 0; i < text.length; i++) {
+        const ch = text[i];
+        if (ch === ' ') {
+          cursorX += spaceWidth;
+          continue;
+        }
+        const strokes = FONT_STROKES[ch];
+        if (!strokes) {
+          cursorX += spaceWidth * 0.6;
+          continue;
+        }
+
+        for (let s = 0; s < strokes.length; s++) {
+          const [x1, y1, x2, y2] = strokes[s];
+          const seg = buildStrokeMesh(
+            cursorX + x1,
+            y1,
+            cursorX + x2,
+            y2,
+            strokeThickness,
+            extrudeDepth,
+            material
+          );
+          innerGroup.add(seg);
+        }
+
+        cursorX += GLYPH_WIDTH + logicalSpacing;
+      }
+
+      if (innerGroup.children.length === 0) {
+        return group;
+      }
+
+      innerGroup.scale.set(unitScale, unitScale, 1);
+
+      // 置中於 XY 平面
+      const box = new THREE.Box3().setFromObject(innerGroup);
+      const center = new THREE.Vector3();
+      box.getCenter(center);
+      innerGroup.position.set(-center.x, -center.y, 0);
+
+      group.add(innerGroup);
+      return group;
+    }
+
+    /**
+     * 建立圓角矩形 THREE.Shape
+     */
+    function createRoundedRectShape(width, height, radius) {
+      const maxR = Math.max(0, Math.min(width / 2 - 0.01, height / 2 - 0.01));
+      const r = Math.min(Math.max(0, radius), maxR);
+      const x = -width / 2;
+      const y = -height / 2;
+
+      const shape = new THREE.Shape();
+      shape.moveTo(x + r, y);
+      shape.lineTo(x + width - r, y);
+      if (r > 0) shape.quadraticCurveTo(x + width, y, x + width, y + r);
+      shape.lineTo(x + width, y + height - r);
+      if (r > 0) shape.quadraticCurveTo(x + width, y + height, x + width - r, y + height);
+      shape.lineTo(x + r, y + height);
+      if (r > 0) shape.quadraticCurveTo(x, y + height, x, y + height - r);
+      shape.lineTo(x, y + r);
+      if (r > 0) shape.quadraticCurveTo(x, y, x + r, y);
+      return shape;
+    }
+
+    // =========================================================================
+    // 3. 初始化 Three.js 場景、燈光、格線地板與控制器
+    // =========================================================================
+    const viewport = document.getElementById('viewport');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x090d16);
+
+    const camera = new THREE.PerspectiveCamera(40, Math.max(1, viewport.clientWidth) / Math.max(1, viewport.clientHeight), 0.1, 300);
+    camera.position.set(0, -8.5, 9.5);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(viewport.clientWidth, viewport.clientHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    viewport.appendChild(renderer.domElement);
+
+    const controls = new THREE.OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.08;
+    controls.minDistance = 2;
+    controls.maxDistance = 60;
+    controls.maxPolarAngle = Math.PI * 0.96;
+
+    // 柔和攝影棚燈光
+    scene.add(new THREE.AmbientLight(0xffffff, 0.6));
+
+    const keyLight = new THREE.DirectionalLight(0xffffff, 0.9);
+    keyLight.position.set(10, -12, 18);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.width = 1024;
+    keyLight.shadow.mapSize.height = 1024;
+    const sd = 18;
+    keyLight.shadow.camera.left = -sd;
+    keyLight.shadow.camera.right = sd;
+    keyLight.shadow.camera.top = sd;
+    keyLight.shadow.camera.bottom = -sd;
+    scene.add(keyLight);
+
+    const fillLight = new THREE.DirectionalLight(0x93c5fd, 0.45);
+    fillLight.position.set(-14, 10, 12);
+    scene.add(fillLight);
+
+    const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.25);
+    rimLight.position.set(0, 14, -8);
+    scene.add(rimLight);
+
+    // 清晰格線地板 (1 格 = 1 cm)
+    const gridHelper = new THREE.GridHelper(36, 36, 0x334155, 0x172033);
+    gridHelper.rotation.x = Math.PI / 2;
+    gridHelper.position.z = -0.01;
+    scene.add(gridHelper);
+
+    // 材質
+    const baseMaterial = new THREE.MeshStandardMaterial({
+      color: state.baseColor,
+      roughness: 0.45,
+      metalness: 0.15
+    });
+
+    const accentMaterial = new THREE.MeshStandardMaterial({
+      color: state.accentColor,
+      roughness: 0.3,
+      metalness: 0.2
+    });
+
+    // 名牌主群組
+    const nameplateGroup = new THREE.Group();
+    scene.add(nameplateGroup);
+
+    // =========================================================================
+    // 4. 重建 3D 名牌幾何
+    // =========================================================================
+    function clearGroup(group) {
+      while (group.children.length > 0) {
+        const child = group.children[0];
+        if (child.geometry) child.geometry.dispose();
+        if (child.children && child.children.length > 0) clearGroup(child);
+        group.remove(child);
+      }
+    }
+
+    function rebuildNameplate() {
+      try {
+        clearGroup(nameplateGroup);
+
+        const w = Math.max(0.5, state.baseWidth);
+        const h = Math.max(0.3, state.baseHeight);
+        const t = Math.max(0.05, state.baseThick);
+        const textH = Math.max(0.02, state.textHeight);
+        const r = Math.max(0, state.cornerRadius);
+
+        // 1. 圓角矩形底座
+        const baseShape = createRoundedRectShape(w, h, r);
+
+        // 可選左側掛孔
+        const holeRadius = Math.max(0.025, Math.min(state.holeDiameter / 2, h * 0.42));
+        const holeOffsetX = -w / 2 + Math.max(holeRadius + 0.2, Math.min(0.55, w * 0.12));
+        if (state.enableHole) {
+          const holePath = new THREE.Path();
+          holePath.absarc(holeOffsetX, 0, holeRadius, 0, Math.PI * 2, true);
+          baseShape.holes.push(holePath);
+        }
+
+        const baseGeo = new THREE.ExtrudeGeometry(baseShape, {
+          depth: t,
+          bevelEnabled: true,
+          bevelThickness: Math.min(0.025, t * 0.15),
+          bevelSize: Math.min(0.025, w * 0.012, h * 0.012),
+          bevelSegments: 2,
+          curveSegments: 20
+        });
+        const baseMesh = new THREE.Mesh(baseGeo, baseMaterial);
+        baseMesh.castShadow = true;
+        baseMesh.receiveShadow = true;
+        nameplateGroup.add(baseMesh);
+
+        // 2. 可選立體外框
+        const borderThickness = Math.max(0.05, Math.min(0.18, Math.min(w, h) * 0.08));
+        if (state.enableBorder) {
+          const outerShape = createRoundedRectShape(w, h, r);
+          const innerW = Math.max(0.2, w - borderThickness * 2);
+          const innerH = Math.max(0.2, h - borderThickness * 2);
+          const innerR = Math.max(0, r - borderThickness * 0.7);
+          outerShape.holes.push(createRoundedRectShape(innerW, innerH, innerR));
+
+          const borderGeo = new THREE.ExtrudeGeometry(outerShape, {
+            depth: textH * 0.75,
+            bevelEnabled: false,
+            curveSegments: 20
+          });
+          const borderMesh = new THREE.Mesh(borderGeo, accentMaterial);
+          borderMesh.position.z = t;
+          borderMesh.castShadow = true;
+          borderMesh.receiveShadow = true;
+          nameplateGroup.add(borderMesh);
+        }
+
+        // 3. 呼號文字 (空白時僅顯示底座)
+        const trimmed = state.callsign.trim();
+        const hasText = trimmed.length > 0;
+        if (hasText) {
+          const textGroup = buildTextGroup(trimmed, state.textSize, state.charSpacing, textH, accentMaterial);
+          textGroup.position.z = t;
+          if (state.enableHole) {
+            textGroup.position.x = holeRadius + 0.2;
+          }
+          nameplateGroup.add(textGroup);
+        }
+
+        // 更新右側尺寸資訊列 (顯示實際匯出 mm 尺寸)
+        const totalThick = hasText
+          ? t + textH
+          : (state.enableBorder ? t + textH * 0.75 : t);
+
+        const dimBadge = document.getElementById('dimBadge');
+        dimBadge.textContent =
+          `${(w * 10).toFixed(1)} × ${(h * 10).toFixed(1)} × ${(totalThick * 10).toFixed(1)} mm` +
+          `  (${w.toFixed(1)} × ${h.toFixed(1)} cm)`;
+      } catch (err) {
+        console.error('建立 3D 模型失敗:', err);
+      }
+    }
+
+    // =========================================================================
+    // 5. 純 JavaScript Binary STL 匯出器 (不依賴 STLExporter，自動 cm → mm × 10)
+    // =========================================================================
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      toast.textContent = msg;
+      toast.classList.remove('opacity-0', 'translate-y-2');
+      clearTimeout(toast._timer);
+      toast._timer = setTimeout(() => {
+        toast.classList.add('opacity-0', 'translate-y-2');
+      }, 2800);
+    }
+
+    function generateBinarySTL(rootGroup, scaleFactor) {
+      rootGroup.updateMatrixWorld(true);
+
+      const triangles = [];
+      const vA = new THREE.Vector3();
+      const vB = new THREE.Vector3();
+      const vC = new THREE.Vector3();
+      const cb = new THREE.Vector3();
+      const ab = new THREE.Vector3();
+
+      rootGroup.traverse((obj) => {
+        if (!obj.isMesh || !obj.geometry) return;
+        const geom = obj.geometry;
+        const pos = geom.attributes.position;
+        if (!pos) return;
+        const index = geom.index;
+        const matrix = obj.matrixWorld;
+
+        const pushTri = (i1, i2, i3) => {
+          vA.fromBufferAttribute(pos, i1).applyMatrix4(matrix).multiplyScalar(scaleFactor);
+          vB.fromBufferAttribute(pos, i2).applyMatrix4(matrix).multiplyScalar(scaleFactor);
+          vC.fromBufferAttribute(pos, i3).applyMatrix4(matrix).multiplyScalar(scaleFactor);
+
+          cb.subVectors(vC, vB);
+          ab.subVectors(vA, vB);
+          cb.cross(ab).normalize();
+
+          triangles.push([
+            cb.x, cb.y, cb.z,
+            vA.x, vA.y, vA.z,
+            vB.x, vB.y, vB.z,
+            vC.x, vC.y, vC.z
+          ]);
+        };
+
+        if (index) {
+          for (let i = 0; i < index.count; i += 3) {
+            pushTri(index.getX(i), index.getX(i + 1), index.getX(i + 2));
+          }
+        } else {
+          for (let i = 0; i < pos.count; i += 3) {
+            pushTri(i, i + 1, i + 2);
+          }
+        }
+      });
+
+      const bufferLength = 84 + triangles.length * 50;
+      const buffer = new ArrayBuffer(bufferLength);
+      const view = new DataView(buffer);
+
+      // 寫入 80 bytes 標頭
+      const header = 'Callsign 3D Nameplate (units: mm)';
+      for (let i = 0; i < header.length; i++) {
+        view.setUint8(i, header.charCodeAt(i));
+      }
+
+      // 寫入三角形數量 (little-endian)
+      view.setUint32(80, triangles.length, true);
+
+      let offset = 84;
+      for (let i = 0; i < triangles.length; i++) {
+        const tri = triangles[i];
+        for (let j = 0; j < 12; j++) {
+          view.setFloat32(offset, tri[j], true);
+          offset += 4;
+        }
+        view.setUint16(offset, 0, true); // attribute byte count
+        offset += 2;
+      }
+
+      return buffer;
+    }
+
+    function exportSTL() {
+      try {
+        const stlBuffer = generateBinarySTL(nameplateGroup, 10); // 1 cm = 10 mm
+        const blob = new Blob([stlBuffer], { type: 'application/octet-stream' });
+        const url = URL.createObjectURL(blob);
+
+        const safeName = (state.callsign.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '') || 'BLANK');
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `nameplate-${safeName}.stl`;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+
+        showToast(`已匯出 nameplate-${safeName}.stl（單位：mm）`);
+      } catch (err) {
+        console.error('匯出 STL 失敗:', err);
+        showToast('匯出 STL 時發生錯誤，請稍後再試');
+      }
+    }
+
+    // =========================================================================
+    // 6. 綁定 UI 控制 (滑桿 + 數字輸入框雙向即時連動)
+    // =========================================================================
+    document.getElementById('callsignInput').addEventListener('input', (e) => {
+      state.callsign = e.target.value;
+      rebuildNameplate();
+    });
+
+    function bindDualControl(rangeId, numId, stateKey, minAllowed) {
+      const rangeEl = document.getElementById(rangeId);
+      const numEl = document.getElementById(numId);
+
+      rangeEl.addEventListener('input', (e) => {
+        const val = parseFloat(e.target.value);
+        if (isNaN(val)) return;
+        state[stateKey] = val;
+        numEl.value = val;
+        rebuildNameplate();
+      });
+
+      numEl.addEventListener('input', (e) => {
+        const val = parseFloat(e.target.value);
+        if (isNaN(val) || val < minAllowed) return;
+        state[stateKey] = val;
+        const rMin = parseFloat(rangeEl.min);
+        const rMax = parseFloat(rangeEl.max);
+        rangeEl.value = Math.min(rMax, Math.max(rMin, val));
+        rebuildNameplate();
+      });
+
+      numEl.addEventListener('blur', (e) => {
+        const val = parseFloat(e.target.value);
+        if (isNaN(val) || val < minAllowed) {
+          numEl.value = state[stateKey];
+        }
+      });
+    }
+
+    bindDualControl('baseWidth', 'numWidth', 'baseWidth', 0.5);
+    bindDualControl('baseHeight', 'numHeight', 'baseHeight', 0.3);
+    bindDualControl('baseThick', 'numBaseThick', 'baseThick', 0.05);
+    bindDualControl('cornerRadius', 'numRadius', 'cornerRadius', 0.0);
+    bindDualControl('textSize', 'numTextSize', 'textSize', 0.1);
+    bindDualControl('textHeight', 'numTextHeight', 'textHeight', 0.02);
+    bindDualControl('charSpacing', 'numCharSpacing', 'charSpacing', 0.0);
+    bindDualControl('holeDiameter', 'numHoleDiameter', 'holeDiameter', 0.05);
+
+    document.getElementById('enableBorder').addEventListener('change', (e) => {
+      state.enableBorder = e.target.checked;
+      rebuildNameplate();
+    });
+
+    document.getElementById('enableHole').addEventListener('change', (e) => {
+      state.enableHole = e.target.checked;
+      document.getElementById('holeDiameterRow').classList.toggle('hidden', !state.enableHole);
+      rebuildNameplate();
+    });
+
+    document.getElementById('baseColor').addEventListener('input', (e) => {
+      state.baseColor = e.target.value;
+      baseMaterial.color.set(state.baseColor);
+    });
+
+    document.getElementById('accentColor').addEventListener('input', (e) => {
+      state.accentColor = e.target.value;
+      accentMaterial.color.set(state.accentColor);
+    });
+
+    document.getElementById('downloadBtn').addEventListener('click', exportSTL);
+
+    document.getElementById('resetViewBtn').addEventListener('click', () => {
+      camera.position.set(0, -8.5, 9.5);
+      controls.target.set(0, 0, 0);
+      controls.update();
+    });
+
+    // 視窗縮放自適應
+    function onResize() {
+      const w = viewport.clientWidth;
+      const h = viewport.clientHeight;
+      if (w === 0 || h === 0) return;
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+    }
+    window.addEventListener('resize', onResize);
+
+    // 動畫迴圈
+    function animate() {
+      requestAnimationFrame(animate);
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    // 頁面載入後啟動
+    window.onload = function () {
+      rebuildNameplate();
+      onResize();
+      animate();
+    };
+  </script>
+</body>
+</html>
